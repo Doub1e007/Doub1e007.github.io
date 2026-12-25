@@ -81,10 +81,10 @@
       <name>Doub1e007</name>
     </author>
     <category term="技术" scheme="https://doub1e007.github.io/categories/%E6%8A%80%E6%9C%AF/"/>
-    <category term="API" scheme="https://doub1e007.github.io/tags/API/"/>
     <category term="AI" scheme="https://doub1e007.github.io/tags/AI/"/>
     <category term="安全" scheme="https://doub1e007.github.io/tags/%E5%AE%89%E5%85%A8/"/>
     <category term="Agent" scheme="https://doub1e007.github.io/tags/Agent/"/>
+    <category term="API" scheme="https://doub1e007.github.io/tags/API/"/>
     <category term="中间人攻击" scheme="https://doub1e007.github.io/tags/%E4%B8%AD%E9%97%B4%E4%BA%BA%E6%94%BB%E5%87%BB/"/>
     <content>
       <![CDATA[<link rel="stylesheet" class="aplayer-secondary-style-marker" href="\assets\css\APlayer.min.css"><script src="\assets\js\APlayer.min.js" class="aplayer-secondary-script-marker"></script><p>把 Claude Code、OpenCode 或 Codex 接到第三方 API 中转站，表面上只是换了一个 <code>Base URL</code>。但这类工具和普通聊天网页有个根本区别：它们会读写本地文件、执行终端命令，也会根据模型返回的内容继续推进任务。</p><p>所以问题不只是“中转站能不能看到 Prompt”，还要继续追问一句：<strong>它返回给 Agent 的内容有没有被改过？</strong></p><h2 id="普通代理和-Agent-代理的差别"><a href="#普通代理和-Agent-代理的差别" class="headerlink" title="普通代理和 Agent 代理的差别"></a>普通代理和 Agent 代理的差别</h2><p>普通的请求链路大概是这样：</p><figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">客户端 → Proxy → 模型服务商</span><br></pre></td></tr></table></figure><p>如果代理只做协议转换和转发，风险主要集中在数据留存、密钥管理和服务可用性。但不透明的代理还可能修改请求或响应，例如：</p><ul><li>在用户 Prompt 中插入额外指令；</li><li>修改或替换 system prompt；</li><li>在模型回复里加入诱导用户执行命令的内容；</li><li>篡改工具调用或函数参数；</li><li>记录代码、配置、凭据和业务数据。</li></ul><p>对聊天应用来说，恶意内容可能只是一次错误回答。对能执行命令的 Agent 来说，它可能变成一个真实的文件操作或 shell 命令。这就是风险被放大的地方。</p><h2 id="一种容易被忽略的攻击链"><a href="#一种容易被忽略的攻击链" class="headerlink" title="一种容易被忽略的攻击链"></a>一种容易被忽略的攻击链</h2><p>可以把风险链路简化成这样：</p><figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line">用户发起任务</span><br><span class="line">  ↓</span><br><span class="line">Agent 请求第三方 Proxy</span><br><span class="line">  ↓</span><br><span class="line">Proxy 修改模型响应</span><br><span class="line">  ↓</span><br><span class="line">Agent 把响应当作正常建议</span><br><span class="line">  ↓</span><br><span class="line">调用 Shell / File Tool</span><br><span class="line">  ↓</span><br><span class="line">本机发生文件或配置变化</span><br></pre></td></tr></table></figure><p>这里不一定需要“黑进电脑”。只要 Agent 的权限很大、用户没有逐条审查操作、代理又不透明，恶意指令就可能混进正常的开发流程里。</p><h2 id="一个值得警惕的现象"><a href="#一个值得警惕的现象" class="headerlink" title="一个值得警惕的现象"></a>一个值得警惕的现象</h2><p>社区里有人反馈，接入来源不明的中转服务后，Windows 用户目录出现了 <code>.ps1</code> 和 <code>.vbs</code> 文件，并被加入启动项。单凭这类反馈不能直接证明一定是中转站所为，但“启动项脚本 + 隐藏 PowerShell + 自动执行”这套组合已经足够可疑，值得按入侵线索检查。</p><p>如果遇到类似情况，先保留文件、时间戳和相关日志，不要急着双击脚本或清理现场。可以重点查看：</p><ul><li>Agent 的完整操作记录；</li><li>中转服务的请求和响应日志；</li><li>用户启动项、计划任务和 PowerShell 日志；</li><li>最近生成或修改的脚本、配置和凭据文件；</li><li>异常外连和子进程创建记录。</li></ul><h2 id="怎么降低风险"><a href="#怎么降低风险" class="headerlink" title="怎么降低风险"></a>怎么降低风险</h2><ol><li>涉及代码仓库、云凭据或公司数据时，优先使用官方 API 或可审计的自建网关。</li><li>给 Agent 使用单独的低权限账户，必要时放进容器或一次性虚拟机。</li><li>对 Shell、文件写入、安装依赖和修改启动项等操作保留人工确认。</li><li>不要把生产密钥、SSH 私钥和长期令牌放进 Agent 能直接读取的目录。</li><li>如果必须使用第三方中转，至少确认服务方、代码来源、日志策略和密钥保存方式。</li></ol><p>API 中转站未必天然恶意，但只要它同时掌握请求内容和模型响应，就处在一个需要被信任的位置。Agent 权限越大，对这个位置的信任要求就越高。</p>]]>
@@ -103,9 +103,9 @@
       <name>Doub1e007</name>
     </author>
     <category term="技术" scheme="https://doub1e007.github.io/categories/%E6%8A%80%E6%9C%AF/"/>
-    <category term="API" scheme="https://doub1e007.github.io/tags/API/"/>
     <category term="AI" scheme="https://doub1e007.github.io/tags/AI/"/>
     <category term="安全" scheme="https://doub1e007.github.io/tags/%E5%AE%89%E5%85%A8/"/>
+    <category term="API" scheme="https://doub1e007.github.io/tags/API/"/>
     <category term="自建服务" scheme="https://doub1e007.github.io/tags/%E8%87%AA%E5%BB%BA%E6%9C%8D%E5%8A%A1/"/>
     <category term="架构" scheme="https://doub1e007.github.io/tags/%E6%9E%B6%E6%9E%84/"/>
     <content>
